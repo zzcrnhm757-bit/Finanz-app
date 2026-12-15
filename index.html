@@ -16,6 +16,7 @@
 
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232a78d6'/><path d='M8 22V14l8-6 8 6v8h-5v-5h-6v5z' fill='white'/></svg>">
 <script src="vendor/chart.umd.js"></script><!-- Chart.js 4.4.1 (MIT), unverändert aus dem npm-Paket – kein fremdes CDN -->
+<script src="logic.js?v=2026-12-15b"></script><!-- bei Änderungen an logic.js ?v= mit APPV hochzählen -->
 <style>
 :root{
   color-scheme:light;
@@ -400,21 +401,8 @@ dialog select,dialog input,dialog textarea{width:100%}
 
 <script>
 const FILES=["fixkosten","splitwise","laden","km","splitwise_variabel","konto_andre","konto_zuordnung","applepay","thg"];const OPTIONAL=["km","splitwise_variabel","konto_andre","konto_zuordnung","applepay","thg"];
-// Ladeanbieter: bekannte mit fester Farbe, neue (z. B. Arbeitsplatz-Dienstleister ab 12/2026) kommen automatisch aus den Daten dazu
-const PROV_FARBE={"IONITY":"--s1","L-Strom.drive":"--s2","E.ON Drive":"--s3","BMW Charging":"--s4","Sonstige":"--s5"},PROV_NEU=["--s7","--s8","--s6","--s3","--s2"];
-function provs(rows){const bek=Object.keys(PROV_FARBE).filter(p=>p!=="Sonstige");const da=new Set(rows.map(x=>x.anbieter||"Sonstige"));
-  const neu=[...da].filter(p=>!(p in PROV_FARBE)).sort((a,b)=>a.localeCompare(b,"de"));
-  return [...bek.filter(p=>da.has(p)),...neu,...(da.has("Sonstige")?["Sonstige"]:[])]}
-const provFarbe=(p,liste)=>PROV_FARBE[p]||PROV_NEU[liste.filter(x=>!(x in PROV_FARBE)).indexOf(p)%PROV_NEU.length];
 const $=s=>document.querySelector(s);
-// Texte aus Splitwise, Kontoauszug & Co. vor dem Einsetzen in HTML entschärfen
-const esc=v=>v==null?"":String(v).replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"})[c]);
-const eur=(v,d=0)=>v==null||isNaN(v)?"–":v.toLocaleString("de-DE",{style:"currency",currency:"EUR",minimumFractionDigits:d,maximumFractionDigits:d});
-const num=(v,d=1)=>v==null||isNaN(v)?"–":v.toLocaleString("de-DE",{minimumFractionDigits:d,maximumFractionDigits:d});
 const css=v=>getComputedStyle(document.documentElement).getPropertyValue(v).trim();
-const ym=d=>d.slice(0,7);
-const monthName=k=>{const [y,m]=k.split("-");return new Date(+y,+m-1,1).toLocaleDateString("de-DE",{month:"long",year:"numeric"})};
-const monthShort=k=>{const [y,m]=k.split("-");return new Date(+y,+m-1,1).toLocaleDateString("de-DE",{month:"short",year:"2-digit"})};
 let D={},person="alle",tab="uebersicht",charts={};
 
 /* ---------- Zugang & Face ID ----------
@@ -501,14 +489,10 @@ function showEmpty(b){$("#empty").classList.toggle("hidden",!b);document.querySe
 /* ---------- Datenlogik ---------- */
 const fixPosten=()=>D.fixkosten?.posten||[];
 const share=(a,c)=>person==="andre"?a:person==="claudia"?c:a+c;
-const mEnd=m=>{const [y,mo]=m.split("-").map(Number);return `${m}-${String(new Date(y,mo,0).getDate()).padStart(2,"0")}`};
 // Version 2: jeder Posten hat Perioden {ab,bis,andre,claudi,gesamt}; ältere Dateien ohne Perioden gelten immer
-function perioden(p){return p.perioden||[{ab:"1900-01-01",bis:null,andre:p.andre,claudi:p.claudi,gesamt:p.gesamt}]}
-function periodeIn(p,m){return perioden(p).find(x=>x.ab<=mEnd(m)&&(!x.bis||x.bis>=m+"-01"))}
 function fixAktiv(m){return fixPosten().map(p=>({p,per:periodeIn(p,m)})).filter(x=>x.per)}
 function fixTotal(m){return fixAktiv(m).reduce((s,x)=>s+share(x.per.andre,x.per.claudi),0)}
 function fixStart(){const a=fixPosten().flatMap(p=>perioden(p).map(x=>x.ab)).filter(x=>x>"1900").sort();return a[0]?ym(a[0]):null}
-function monthsBetween(a,b){const out=[];let [y,m]=a.split("-").map(Number);while(`${y}-${String(m).padStart(2,"0")}`<=b){out.push(`${y}-${String(m).padStart(2,"0")}`);m++;if(m>12){m=1;y++}}return out}
 function bisher(p,m){ // angefallene Kosten dieses Postens von Beginn bis Ende des gewählten Monats
   return perioden(p).reduce((s,x)=>{if(x.ab<="1900")return s;const bis=x.bis&&ym(x.bis)<m?ym(x.bis):m;if(ym(x.ab)>bis)return s;
     return s+monthsBetween(ym(x.ab),bis).length*share(x.andre,x.claudi)},0)}
@@ -526,7 +510,6 @@ function ladenPerson(v){const q=ladenQuote();return person==="andre"?v*q:person=
 function swMonat(m,typ){return swRows().filter(x=>ym(x.datum)===m&&x.typ===typ).reduce((s,x)=>s+share(x.anteil_andre,x.anteil_claudia),0)}
 function months(){const s=new Set([...swRows().map(x=>ym(x.datum)),...ladenRows().map(x=>ym(x.datum)),...kRows().map(x=>ym(x.datum))]);
   const now=new Date();s.add(`${now.getFullYear()}-${String(now.getMonth()+1).padStart(2,"0")}`);return [...s].sort()}
-function last12(m){const out=[];let [y,mo]=m.split("-").map(Number);for(let i=11;i>=0;i--){let yy=y,mm=mo-i;while(mm<1){mm+=12;yy--}out.push(`${yy}-${String(mm).padStart(2,"0")}`)}return out}
 
 /* ---------- Rendering ---------- */
 function init(){
@@ -721,7 +704,6 @@ function rhSync(umrechnen){const j=eRh.value!=="monatlich",war=eRh.dataset.j==="
   if(umrechnen&&j!==war)[eA,eC,eM,eG].forEach(el=>{const v=numIn(el.value);if(v!=null&&!isNaN(v))el.value=String(Math.round((j?v*12:v/12)*100)/100).replace(".",",")});
   eRh.dataset.j=j?"1":"0"}
 const artRadios=()=>[...document.querySelectorAll('#edArten input')];
-const numIn=v=>{v=String(v||"").trim().replace(/\s|€/g,"");if(!v)return null;v=v.includes(",")?v.replace(/\./g,"").replace(",","."):v;const n=Number(v);return isNaN(n)?NaN:Math.round(n*100)/100};
 const today=()=>new Date().toISOString().slice(0,10);
 function edSync(){const neu=edId===null,art=neu?"neu":artRadios().find(r=>r.checked).value;
   $("#edArten").classList.toggle("hidden",neu);
@@ -750,30 +732,6 @@ function teilSync(){const t=eTeil.value,g=numIn(eG.value);if(t==="eigen"||g==nul
   if(t==="5050"){const a=Math.round(g/2*100)/100;eA.value=f(a);eC.value=f(g-a)}else if(t==="andre"){eA.value=f(g);eC.value="0"}else{eA.value="0";eC.value=f(g)}eM.value=""}
 function teilEigen(){if(eTeil.value!=="eigen")eTeil.value="eigen"}
 
-function applyEdit(data,op){ // wendet die Änderung auf eine frische Kopie der Datei an
-  data.version=2;data.posten=data.posten||[];data.aenderungen=data.aenderungen||[];
-  const dm1=d=>{const x=new Date(d+"T12:00:00");x.setDate(x.getDate()-1);return x.toISOString().slice(0,10)};
-  const fmt=v=>eur(v,2),dd=d=>new Date(d).toLocaleDateString("de-DE");let text;
-  if(op.art==="neu"){let id=(op.kategorie+"-"+op.posten).toLowerCase().normalize("NFKD").replace(/[^a-z0-9]+/g,"-").replace(/^-|-$/g,"");
-    while(data.posten.some(p=>p.id===id))id+="-2";
-    data.posten.push({id,kategorie:op.kategorie,posten:op.posten,anbieter:op.anbieter||null,wer_zahlt:op.wer,gemeinsam:op.andre>0&&op.claudi>0,
-      rhythmus:op.rhythmus,faellig:op.faellig,
-      perioden:[{ab:op.datum,bis:null,andre:op.andre,claudi:op.claudi,mutti:op.mutti,gesamt:op.gesamt,...(op.jahr?{jahr:op.jahr}:{})}]});
-    text=`Neuer Posten „${op.posten}“ (${op.kategorie}) ab ${dd(op.datum)}: ${fmt(op.gesamt)}/Monat`+(op.jahr?` (Jahresbeitrag ${fmt(op.jahr.gesamt)})`:"");op.id=id}
-  else{const p=data.posten.find(x=>x.id===op.id);if(!p)throw new Error("Posten nicht mehr vorhanden – bitte neu laden.");
-    if(!p.perioden)p.perioden=perioden(p);const cur=p.perioden.at(-1);
-    if(op.art==="korrektur"){const alt=`${fmt(cur.gesamt)}`;Object.assign(cur,{andre:op.andre,claudi:op.claudi,mutti:op.mutti,gesamt:op.gesamt});if(op.jahr)cur.jahr=op.jahr;else delete cur.jahr;if(op.datum)cur.ab=op.datum;
-      Object.assign(p,{posten:op.posten,kategorie:op.kategorie,anbieter:op.anbieter||null,wer_zahlt:op.wer,rhythmus:op.rhythmus,faellig:op.faellig});
-      text=`Korrektur „${p.posten}“: ${alt} → ${fmt(op.gesamt)}/Monat`+(op.jahr?` (Jahresbeitrag ${fmt(op.jahr.gesamt)}, ${op.rhythmus})`:"")+` (Fehleintrag, rückwirkend)`}
-    else if(op.art==="aenderung"){if(op.datum<=cur.ab)throw new Error("Das Datum muss nach dem Beginn des bisherigen Betrags liegen – sonst „Fehleintrag korrigieren“ wählen.");
-      const alt=cur.gesamt;cur.bis=dm1(op.datum);p.perioden.push({ab:op.datum,bis:null,andre:op.andre,claudi:op.claudi,mutti:op.mutti,gesamt:op.gesamt,...(op.jahr?{jahr:op.jahr}:{})});
-      Object.assign(p,{posten:op.posten,kategorie:op.kategorie,anbieter:op.anbieter||null,wer_zahlt:op.wer,rhythmus:op.rhythmus,faellig:op.faellig});
-      text=`Änderung „${p.posten}“ ab ${dd(op.datum)}: ${fmt(alt)} → ${fmt(op.gesamt)}/Monat (${op.gesamt>=alt?"+":"−"}${fmt(Math.abs(op.gesamt-alt))})`+(op.jahr?` · Jahresbeitrag ${fmt(op.jahr.gesamt)}`:"")}
-    else{if(op.datum<cur.ab)throw new Error("Das Enddatum liegt vor dem Beginn des Postens.");cur.bis=op.datum;
-      text=`Wegfall „${p.posten}“ zum ${dd(op.datum)} (bisher ${fmt(cur.gesamt)}/Monat)`}}
-  if(op.notiz)text+=` – ${op.notiz}`;
-  data.aenderungen.push({zeit:new Date().toISOString().slice(0,16),art:op.art,posten_id:op.id,von:"Andre",beschreibung:text});
-  data.stand=new Date().toISOString().slice(0,16);return text}
 
 const b64=str=>{const b=new TextEncoder().encode(str);let s="";b.forEach(x=>s+=String.fromCharCode(x));return btoa(s)};
 const unb64=s=>new TextDecoder().decode(Uint8Array.from(atob(s.replace(/\n/g,"")),c=>c.charCodeAt(0)));
@@ -986,7 +944,6 @@ function rKonto(m){klappInit();rUew(m);rAp();rEinz(m);
 
 
 /* ---------- Rückblick 12 Monate + Ausblick ---------- */
-function addM(m,n){let [y,mo]=m.split("-").map(Number);mo+=n;while(mo>12){mo-=12;y++}while(mo<1){mo+=12;y--}return `${y}-${String(mo).padStart(2,"0")}`}
 function fixRb(k){const st=fixStart();return st&&k<st?fixTotal(st):fixTotal(k)} // vor Erfassungsbeginn: Stand zum Beginn (Annahme)
 function hausMonat(k){const hasVar=D.splitwise_variabel&&!D.splitwise_variabel.error;
   return {fix:fixRb(k),laden:ladenPerson(ladenMonat(k)),auto:swMonat(k,"Ausgabe"),alltag:hasVar?varMonat(k,"alltag"):0,hobby:hasVar?varMonat(k,"hobby"):0,anlass:hasVar?varMonat(k,"anlass"):0}}
@@ -1327,7 +1284,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.
   document.querySelectorAll("main section").forEach(s=>s.classList.toggle("hidden",s.id!=="tab-"+tab));render()});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",render);
 // Neue Version? Das iPhone (Home-Bildschirm) hält die Seite gern im Zwischenspeicher – beim Start und beim Zurückkehren prüfen.
-const APPV="2026-12-15a";
+const APPV="2026-12-15b";
 async function versionCheck(){if(location.protocol!=="https:")return;try{const t=await (await fetch(location.pathname+"?vc="+Date.now(),{cache:"no-store"})).text(),v=(t.match(/const APPV="([^"]+)"/)||[])[1];
   if(v&&v!==APPV){let n=0;try{n=+sessionStorage.getItem("finanzVc")||0;sessionStorage.setItem("finanzVc",n+1)}catch(e){}if(n<2)location.replace(location.pathname+"?v="+encodeURIComponent(v)+location.hash)}}catch(e){}}
 versionCheck();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")versionCheck()});
