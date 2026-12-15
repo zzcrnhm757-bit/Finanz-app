@@ -58,4 +58,15 @@ function applyEdit(data,op){ // wendet die Änderung auf eine frische Kopie der 
   data.aenderungen.push({zeit:new Date().toISOString().slice(0,16),art:op.art,posten_id:op.id,von:"Andre",beschreibung:text});
   data.stand=new Date().toISOString().slice(0,16);return text}
 
-if(typeof module!=="undefined")module.exports={esc,eur,num,ym,monthName,monthShort,mEnd,monthsBetween,last12,addM,perioden,periodeIn,numIn,PROV_FARBE,PROV_NEU,provs,provFarbe,applyEdit};
+/* ---------- Auswertungen ---------- */
+// Ausreißer: Bereiche, in denen der Monat deutlich über dem Schnitt der Vergleichsmonate liegt
+function ausreisser(jetzt,verlauf,namen,{faktor=1.5,min=30}={}){
+  if(!verlauf.length)return [];
+  return namen.map(([k,n])=>{const avg=verlauf.reduce((s,r)=>s+(r[k]||0),0)/verlauf.length,v=jetzt[k]||0;return {k,n,wert:v,schnitt:avg,mehr:v-avg}})
+    .filter(x=>x.mehr>=min&&x.wert>x.schnitt*faktor).sort((a,b)=>b.mehr-a.mehr)}
+// Jahresprognose: bisherige Monate (ist) + geplante restliche Monate (plan), jeweils als Summen
+const jahresPrognose=(ist,plan)=>ist.reduce((s,v)=>s+v,0)+plan.reduce((s,v)=>s+v,0);
+// Sparquote in Prozent; null, wenn keine Einnahmen bekannt
+const sparquote=(ein,aus)=>ein>0?(ein-aus)/ein*100:null;
+
+if(typeof module!=="undefined")module.exports={esc,eur,num,ym,monthName,monthShort,mEnd,monthsBetween,last12,addM,perioden,periodeIn,numIn,PROV_FARBE,PROV_NEU,provs,provFarbe,applyEdit,ausreisser,jahresPrognose,sparquote};
