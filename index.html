@@ -367,6 +367,9 @@ dialog select,dialog input,dialog textarea{width:100%}
     <div class="w2 f-gem"><label for="zuSwKat">Splitwise-Kategorie</label><select id="zuSwKat"></select></div>
   </div>
   <datalist id="zuKatList"></datalist>
+  <div class="facebox" id="zuRueck"><strong>↩ Geld zurückbekommen</strong> <span class="sub2">z. B. Anteil per PayPal oder bar – mindert diese Ausgabe</span>
+    <ul class="faellig" id="zuRueckListe"></ul>
+    <button class="btn-s" style="margin-top:6px" onclick="rueckNeu()">+ Rückzahlung eintragen</button></div>
   <p class="note" id="zuErr" style="color:var(--bad)"></p>
   <div class="row"><button onclick="dlgZu.close()">Abbrechen</button><button class="primary" id="zuSave" onclick="saveZu()">Speichern</button></div>
 </dialog>
@@ -1113,8 +1116,8 @@ function rAp(){const m=$("#month").value,imKonto=new Set((D.konto_andre?.buchung
   $("#cardAp").classList.toggle("hidden",!rows.length||person==="claudia");if(!rows.length)return;
   const sum=rows.reduce((s,x)=>s-x.betrag,0),gem=rows.filter(x=>x.zu?.gemeinsam).length;
   $("#hintAp").textContent=`${rows.length} offene Zahlungen, ${eur(sum,2)} · per Kurzbefehl erfasst${gem?` · ${gem} gemeinsam`:""} · ✎ zum Zuordnen – mit dem Kontoauszug werden sie übernommen`;
-  $("#tAp").innerHTML=`<thead><tr><th>Zahlung</th><th>Kategorie</th><th class="n">Betrag</th></tr></thead><tbody>`+rows.map(x=>`<tr><td>${esc(x.empfaenger)}<span class="sub2">${new Date(x.datum).toLocaleDateString("de-DE")} · ${esc(x.zweck)}${x.splitwise?` · ${x.splitwise.geplant?"wird in Splitwise eingetragen":"in Splitwise"} (${esc(x.splitwise.gruppe)})`:""}</span></td><td>${esc(x.kategorie)}</td><td class="n">${eur(x.betrag,2)} <button class="btn-s" style="margin-left:6px" onclick="openZu('${x.id}')" aria-label="Zuordnen">${x.zu?.gemeinsam?"👥":"✎"}</button></td></tr>`).join("")+"</tbody>";labelTable($("#tAp"))}
-function openZu(id){if(id.startsWith("bar:"))return openEinz(id.slice(4));{const k=!id.startsWith("ap:")&&(D.konto_andre?.buchungen||[]).find(b=>b.id===id);if(k?.applepay&&ZU()["ap:"+k.applepay.id]&&apAlle().some(e=>e.id===k.applepay.id))id="ap:"+k.applepay.id}const x=zuFind(id);if(!x)return;zuId=id;const o=x.zu||{};$("#zuErr").textContent="";
+  $("#tAp").innerHTML=`<thead><tr><th>Zahlung</th><th>Kategorie</th><th class="n">Betrag</th></tr></thead><tbody>`+rows.map(x=>`<tr><td>${esc(x.empfaenger)}<span class="sub2">${new Date(x.datum).toLocaleDateString("de-DE")} · ${esc(x.zweck)}${x.splitwise?` · ${x.splitwise.geplant?"wird in Splitwise eingetragen":"in Splitwise"} (${esc(x.splitwise.gruppe)})`:""}</span></td><td>${esc(x.kategorie)}</td><td class="n">${eur(x.betrag,2)} <button class="btn-s" style="margin-left:6px" onclick="openZu('${x.id}')" aria-label="Zuordnen">${x.zu?.gemeinsam?"👥":"✎"}</button><button class="btn-s" style="margin-left:4px" onclick="rueckNeu('${x.id}')" aria-label="Geld zurückbekommen" title="Geld zurückbekommen (PayPal, bar)">↩</button></td></tr>`).join("")+"</tbody>";labelTable($("#tAp"))}
+function openZu(id){if(id.startsWith("bar:"))return openEinz(id.slice(4));{const k=!id.startsWith("ap:")&&(D.konto_andre?.buchungen||[]).find(b=>b.id===id);if(k?.applepay&&ZU()["ap:"+k.applepay.id]&&apAlle().some(e=>e.id===k.applepay.id))id="ap:"+k.applepay.id}const x=zuFind(id);if(!x)return;zuId=id;rRueck(id);const o=x.zu||{};$("#zuErr").textContent="";
   const gesperrt=o.splitwise_id||(x.splitwise&&!x.splitwise.geplant);
   $("#zuInfo").textContent=`${x.empfaenger} · ${new Date(x.kaufdatum||x.datum).toLocaleDateString("de-DE")} · ${eur(-x.betrag,2)}`+(gesperrt?` · steht schon in Splitwise (${x.splitwise?.gruppe||o.gruppe}) – Änderungen bitte dort; Kategorie hier änderbar`:"");
   const grp=[...new Set((D.splitwise_variabel?.gruppen||[]).filter(g=>g.mit_claudia).map(g=>g.name))];
@@ -1193,10 +1196,17 @@ async function saveKm(){const datum=$("#kmDatum").value,km=Math.round(+$("#kmWer
   $("#kmSave").disabled=true;$("#kmErr").textContent="Speichere …";
   try{await commitData("km",d=>{d.eintraege=d.eintraege||[];const x=d.eintraege.find(z=>z.datum===datum);if(x){x.km=km;x.notiz=notiz}else d.eintraege.push({datum,km,notiz});d.eintraege.sort((a,b)=>a.datum<b.datum?-1:1);return `Kilometerstand ${km} km (${datum})`},{eintraege:[]});
     dlgKm.close();render()}catch(e){$("#kmErr").textContent=e.message}finally{$("#kmSave").disabled=false}}
-function openEinz(id){const e=id&&einzAlle().find(x=>x.id===id);einzId=e?e.id:null;$("#einzErr").textContent="";
+function openEinz(id,vor={}){const e=id&&einzAlle().find(x=>x.id===id);einzId=e?e.id:null;$("#einzErr").textContent="";
   $("#einzTitel").textContent=e?"Einzahlung ändern":"Einzahlung eintragen";$("#einzDel").classList.toggle("hidden",!e);
   $("#einzDatum").value=e?.datum||new Date().toISOString().slice(0,10);$("#einzBetrag").value=e?String(e.betrag).replace(".",","):"";
-  $("#einzText").value=e?.text||"";$("#einzKat").value=e?.kategorie||"Verkauf";einzZuOpts(e?.gehoert_zu||"");dlgEinz.showModal()}
+  $("#einzText").value=e?.text||vor.text||"";$("#einzKat").value=e?.kategorie||vor.kategorie||"Verkauf";einzZuOpts(e?.gehoert_zu||vor.gehoert_zu||"");dlgEinz.showModal()}
+// Rückzahlungen (Einzahlungen mit „gehört zu“) zu einer Zahlung – aus dem Zuordnen-Dialog und der Apple-Pay-Liste
+const rueckSchluessel=id=>id.startsWith("ap:")?id:"b:"+id;
+function rueckZu(id){const keys=new Set([rueckSchluessel(id)]);const k=!id.startsWith("ap:")&&(D.konto_andre?.buchungen||[]).find(b=>b.id===id);if(k?.applepay)keys.add("ap:"+k.applepay.id);
+  return einzAlle().filter(e=>keys.has(e.gehoert_zu))}
+function rRueck(id){const r=rueckZu(id);
+  $("#zuRueckListe").innerHTML=r.map(e=>`<li style="cursor:pointer" onclick="dlgZu.close();openEinz('${e.id}')"><span>${esc(e.text)||"Rückzahlung"}<span class="sub2">${new Date(e.datum).toLocaleDateString("de-DE")} · antippen zum Ändern</span></span><span class="n pos">+${eur(e.betrag,2)}</span></li>`).join("")}
+function rueckNeu(id=zuId){const x=zuFind(id);dlgZu.close();openEinz(null,{gehoert_zu:rueckSchluessel(id),text:x?`Anteil ${x.empfaenger}`:"",kategorie:"Rechnung ausgleich"})}
 function einzZuOpts(sel){const s=$("#einzZu"),d0=new Date($("#einzDatum").value||Date.now()),ms=864e5,nah=d=>Math.abs(d0-new Date(d))/ms<=60;s.innerHTML="";
   s.add(new Option("— nichts, ist eine echte Einnahme —",""));
   const grp=(l,o)=>{if(!o.length)return;const g=document.createElement("optgroup");g.label=l;o.forEach(([t,v])=>g.append(new Option(t,v)));s.append(g)};
@@ -1299,7 +1309,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.
   document.querySelectorAll("main section").forEach(s=>s.classList.toggle("hidden",s.id!=="tab-"+tab));render()});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",render);
 // Neue Version? Das iPhone (Home-Bildschirm) hält die Seite gern im Zwischenspeicher – beim Start und beim Zurückkehren prüfen.
-const APPV="2026-12-15c";
+const APPV="2026-12-15d";
 async function versionCheck(){if(location.protocol!=="https:")return;try{const t=await (await fetch(location.pathname+"?vc="+Date.now(),{cache:"no-store"})).text(),v=(t.match(/const APPV="([^"]+)"/)||[])[1];
   if(v&&v!==APPV){let n=0;try{n=+sessionStorage.getItem("finanzVc")||0;sessionStorage.setItem("finanzVc",n+1)}catch(e){}if(n<2)location.replace(location.pathname+"?v="+encodeURIComponent(v)+location.hash)}}catch(e){}}
 versionCheck();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")versionCheck()});
