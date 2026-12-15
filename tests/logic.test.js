@@ -67,3 +67,17 @@ test("applyEdit: neuer Posten bekommt eindeutige ID",()=>{
 test("applyEdit: unbekannter Posten",()=>{
   assert.throws(()=>L.applyEdit(basis(),op({art:"korrektur",id:"gibts-nicht"})),/nicht mehr vorhanden/);
 });
+
+test("ausreisser meldet nur deutliche Abweichungen",()=>{
+  const verlauf=[{laden:100,hobby:50},{laden:120,hobby:50},{laden:80,hobby:50}];
+  const n=[["laden","Laden"],["hobby","Hobby & Co"]];
+  assert.deepEqual(L.ausreisser({laden:260,hobby:70},verlauf,n).map(x=>x.k),["laden"]); // hobby: +20 € < 30 €
+  assert.deepEqual(L.ausreisser({laden:140,hobby:50},verlauf,n),[]);                    // laden: 1,4-fach
+  const r=L.ausreisser({laden:300,hobby:200},verlauf,n);assert.deepEqual(r.map(x=>x.k),["laden","hobby"]);assert.equal(r[0].schnitt,100);
+  assert.deepEqual(L.ausreisser({laden:999},[],n),[]);
+});
+
+test("jahresPrognose und sparquote",()=>{
+  assert.equal(L.jahresPrognose([100,200],[50,50]),400);assert.equal(L.jahresPrognose([],[]),0);
+  assert.equal(L.sparquote(2000,1500),25);assert.equal(L.sparquote(0,100),null);assert.equal(L.sparquote(1000,1200),-20);
+});

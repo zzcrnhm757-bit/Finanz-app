@@ -16,7 +16,7 @@
 
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%232a78d6'/><path d='M8 22V14l8-6 8 6v8h-5v-5h-6v5z' fill='white'/></svg>">
 <script src="vendor/chart.umd.js"></script><!-- Chart.js 4.4.1 (MIT), unverändert aus dem npm-Paket – kein fremdes CDN -->
-<script src="logic.js?v=2026-12-15b"></script><!-- bei Änderungen an logic.js ?v= mit APPV hochzählen -->
+<script src="logic.js?v=2026-12-15c"></script><!-- bei Änderungen an logic.js ?v= mit APPV hochzählen -->
 <style>
 :root{
   color-scheme:light;
@@ -178,6 +178,7 @@ dialog select,dialog input,dialog textarea{width:100%}
 
   <section id="tab-uebersicht">
     <div class="kpis" id="kpis"></div>
+    <div class="card hidden" id="cardAuff" style="margin-bottom:12px"><h2>Auffällig in diesem Monat</h2><p class="hint" id="hintAuff"></p><ul class="faellig" id="listAuff"></ul></div>
     <div class="grid2">
       <div class="card"><h2>Wohin das Geld im Monat geht</h2><p class="hint" id="hintMix"></p><div class="chart"><canvas id="cMix"></canvas></div></div>
       <div class="card"><h2>Variable Autokosten – letzte 12 Monate</h2><p class="hint">Laden laut Rechnungen + sonstige Autokosten laut Splitwise</p>
@@ -552,7 +553,9 @@ function rUeb(m){
   $("#kpis").innerHTML=kpi("Einnahmen (netto)",eur(ein),who+(person==="claudia"?" · laut Kostentabelle":kEin!=null?" · Andre laut Konto (Gehalt, Miete u. a.)":" · Andre laut Kostentabelle (noch kein Kontoauszug)"),"",person==="claudia"?"":"konto")+
     kpi("Fixkosten",eur(fix),`${fixAktiv(m).length} aktive Posten`+(person==="alle"?"":" · dein Anteil"),"","fix")+
     kpi("Laden",eur(lad),person==="alle"?`${monthName(m)} · laut Rechnungen`:`Anteil ${Math.round((person==="andre"?ladenQuote():1-ladenQuote())*100)} % laut Splitwise`,"","laden")+
-    kpi("Variable Kosten",eur(vari),(()=>{const bs=budgetStand(m);return bs.length?bs.map(x=>`${x.n} ${Math.round(x.q*100)} %${x.q>1?" ⚠︎":""}`).join(" · ")+" vom Budget":"Splitwise: Alltag, Hobby, Urlaub"})(),"","variabel");
+    kpi("Variable Kosten",eur(vari),(()=>{const bs=budgetStand(m);return bs.length?bs.map(x=>`${x.n} ${Math.round(x.q*100)} %${x.q>1?" ⚠︎":""}`).join(" · ")+" vom Budget":"Splitwise: Alltag, Hobby, Urlaub"})(),"","variabel")+
+    (ein>0?kpi("Übrig",eur(frei),`Sparquote ${num(sparquote(ein,ein-frei),0)} % der Einnahmen`,frei<0?"neg":"pos"):"");
+  rAuff(m);
   // Aufteilung als horizontale Balken (Kategorie-Summen)
   const kat={};fixAktiv(m).forEach(({p,per})=>kat[p.kategorie]=(kat[p.kategorie]||0)+share(per.andre,per.claudi));
   kat["Laden"]=(kat["Laden"]||0)+lad;kat["Sonstiges Auto"]=auto;
@@ -947,6 +950,13 @@ function rKonto(m){klappInit();rUew(m);rAp();rEinz(m);
 function fixRb(k){const st=fixStart();return st&&k<st?fixTotal(st):fixTotal(k)} // vor Erfassungsbeginn: Stand zum Beginn (Annahme)
 function hausMonat(k){const hasVar=D.splitwise_variabel&&!D.splitwise_variabel.error;
   return {fix:fixRb(k),laden:ladenPerson(ladenMonat(k)),auto:swMonat(k,"Ausgabe"),alltag:hasVar?varMonat(k,"alltag"):0,hobby:hasVar?varMonat(k,"hobby"):0,anlass:hasVar?varMonat(k,"anlass"):0}}
+// Ausreißer im Monat gegenüber dem Schnitt der 12 Monate davor (Fixkosten ausgenommen, die sind geplant)
+const AUFF_ZIEL={laden:"laden",auto:"laden",alltag:"variabel",hobby:"variabel",anlass:"variabel"};
+function rAuff(m){const jetzt=hausMonat(m),verlauf=last12(addM(m,-1)).map(hausMonat);
+  const a=ausreisser(jetzt,verlauf,RBS.filter(([x])=>x!=="fix").map(([x,n])=>[x,n]));
+  $("#cardAuff").classList.toggle("hidden",!a.length);if(!a.length)return;
+  $("#hintAuff").textContent="Mehr als das 1,5-Fache des Schnitts der 12 Monate davor (und mindestens 30 € mehr) · antippen zeigt Details";
+  $("#listAuff").innerHTML=a.map(x=>`<li style="cursor:pointer" onclick="goTab('${AUFF_ZIEL[x.k]}')"><span>${esc(x.n)}<span class="sub2">Schnitt ${eur(x.schnitt)} · ${eur(x.mehr)} mehr</span></span><span class="n neg">${eur(x.wert)}</span></li>`).join("")}
 const RBS=[["fix","Fixkosten","--s1"],["laden","Laden","--s3"],["auto","Sonstiges Auto","--s6"],["alltag","Alltag","--s2"],["hobby","Hobby & Co","--s5"],["anlass","Urlaub & Anlässe","--s4"]];
 function rRb(m){
   const M=Array.from({length:12},(_,i)=>addM(m,i-11)),F=[1,2,3].map(i=>addM(m,i));
@@ -963,6 +973,11 @@ function rRb(m){
   // Ausblick: Fixkosten exakt aus Perioden (inkl. geplanter Änderungen), Rest = Ø der letzten 6 Monate
   const avg6=x=>rows.slice(-6).reduce((s,r)=>s+r[x],0)/6;
   const fut=F.map(k=>({k,fix:fixTotal(k),laden:avg6("laden"),auto:avg6("auto"),alltag:avg6("alltag"),hobby:avg6("hobby"),anlass:avg6("anlass")}));
+  // Prognose fürs ganze Jahr: Monate bis zum gewählten Monat wie erfasst, den Rest wie beim Ausblick (Fixkosten exakt, sonst Ø 6 Monate)
+  const jahr=m.slice(0,4),istM=monthsBetween(jahr+"-01",m),planM=m.slice(5)==="12"?[]:monthsBetween(addM(m,1),jahr+"-12");
+  const summe=r=>RBS.reduce((s,[x])=>s+r[x],0),plan=planM.map(k=>fixTotal(k)+RBS.filter(([x])=>x!=="fix").reduce((s,[x])=>s+avg6(x),0));
+  const prog=jahresPrognose(istM.map(k=>summe(hausMonat(k))),plan);
+  $("#kpisRb").innerHTML+=kpi(`Prognose ${jahr}`,eur(prog),planM.length?`${istM.length} Monate erfasst + ${planM.length} geschätzt · Ø ${eur(prog/12)} pro Monat`:`ganzes Jahr erfasst · Ø ${eur(prog/12)} pro Monat`);
   $("#hintRbHaus").textContent=`Blasse Balken = Ausblick: Fixkosten inkl. bereits eingetragener Änderungen, alles andere als Ø der letzten 6 Monate · Linie = gleitender 3-Monats-Schnitt`;
   $("#legRb").innerHTML=RBS.map(([x,n,c])=>`<span><i style="background:var(${c})"></i>${n}</span>`).join("");
   const all=[...rows,...fut],lab=all.map(r=>monthShort(r.k)+(F.includes(r.k)?" *":""));
@@ -1284,7 +1299,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.
   document.querySelectorAll("main section").forEach(s=>s.classList.toggle("hidden",s.id!=="tab-"+tab));render()});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",render);
 // Neue Version? Das iPhone (Home-Bildschirm) hält die Seite gern im Zwischenspeicher – beim Start und beim Zurückkehren prüfen.
-const APPV="2026-12-15b";
+const APPV="2026-12-15c";
 async function versionCheck(){if(location.protocol!=="https:")return;try{const t=await (await fetch(location.pathname+"?vc="+Date.now(),{cache:"no-store"})).text(),v=(t.match(/const APPV="([^"]+)"/)||[])[1];
   if(v&&v!==APPV){let n=0;try{n=+sessionStorage.getItem("finanzVc")||0;sessionStorage.setItem("finanzVc",n+1)}catch(e){}if(n<2)location.replace(location.pathname+"?v="+encodeURIComponent(v)+location.hash)}}catch(e){}}
 versionCheck();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")versionCheck()});
