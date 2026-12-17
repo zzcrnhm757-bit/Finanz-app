@@ -1212,8 +1212,8 @@ function rRueck(id){const r=rueckZu(id),x=zuFind(id),o=x?.zu||{};
   const rest=x?rueckRest(id,x):0,summe=r.reduce((a,e)=>a+e.betrag,0);
   $("#zuIchTxt").textContent=r.length?`Den Rest von ${eur(rest,2)} nach ${eur(summe,2)} Rückzahlung trägst du allein.`:"Bleibt eine eigene Ausgabe von Andre.";
   $("#zuGemTxt").textContent=r.length?`Den Rest von ${eur(rest,2)} teilst du mit Claudia – er wird beim nächsten Splitwise-Abgleich eingetragen.`:"Wird beim nächsten Splitwise-Abgleich eingetragen (du hast bezahlt).";
-  const sw=o.splitwise_id&&r.length&&Math.abs((o.betrag??0)-rest)>=.01;
-  $("#zuRueckHinweis").textContent=sw?`Steht schon in Splitwise mit ${eur(o.betrag,2)} – den Betrag bitte dort auf ${eur(rest,2)} ändern.`:"";
+  const sw=o.splitwise_id&&Math.abs((o.betrag??0)-rest)>=.01;
+  $("#zuRueckHinweis").textContent=sw?`Steht in Splitwise mit ${eur(o.betrag,2)} – wird beim nächsten Abgleich automatisch auf ${eur(rest,2)} geändert.`:"";
   $("#zuRueckListe").innerHTML=r.map(e=>`<li style="cursor:pointer" onclick="dlgZu.close();openEinz('${e.id}')"><span>${esc(e.text)||"Rückzahlung"}<span class="sub2">${new Date(e.datum).toLocaleDateString("de-DE")} · antippen zum Ändern</span></span><span class="n pos">+${eur(e.betrag,2)}</span></li>`).join("")}
 function rueckNeu(id=zuId){const x=zuFind(id);dlgZu.close();openEinz(null,{gehoert_zu:rueckSchluessel(id),text:x?`Anteil ${x.empfaenger}`:"",kategorie:"Rechnung ausgleich"})}
 function einzZuOpts(sel){const s=$("#einzZu"),d0=new Date($("#einzDatum").value||Date.now()),ms=864e5,nah=d=>Math.abs(d0-new Date(d))/ms<=60;s.innerHTML="";
@@ -1322,7 +1322,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.
   document.querySelectorAll("main section").forEach(s=>s.classList.toggle("hidden",s.id!=="tab-"+tab));render()});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",render);
 // Neue Version? Das iPhone (Home-Bildschirm) hält die Seite gern im Zwischenspeicher – beim Start und beim Zurückkehren prüfen.
-const APPV="2026-12-15e";
+const APPV="2026-12-17a";
 async function versionCheck(){if(location.protocol!=="https:")return;try{const t=await (await fetch(location.pathname+"?vc="+Date.now(),{cache:"no-store"})).text(),v=(t.match(/const APPV="([^"]+)"/)||[])[1];
   if(v&&v!==APPV){let n=0;try{n=+sessionStorage.getItem("finanzVc")||0;sessionStorage.setItem("finanzVc",n+1)}catch(e){}if(n<2)location.replace(location.pathname+"?v="+encodeURIComponent(v)+location.hash)}}catch(e){}}
 versionCheck();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")versionCheck()});
