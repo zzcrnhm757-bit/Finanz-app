@@ -925,6 +925,9 @@ function rKonto(m){klappInit();rUew(m);rAp();rEinz(m);
   $("#hintKonto").textContent=`Nur Andre · ING-Girokonto · eingelesen ${monthName(ms[0])} bis ${monthName(bis)}${lk} · Ausgaben, die schon in Splitwise stehen, zählen dort (nur dein Anteil) und hier separat`;
   if(!ms.includes(m)){const ask=m;m=ms.filter(k=>k<=ask).at(-1)||bis;
     $("#hintKonto").textContent=`Für ${monthName(ask)} liegt noch kein Kontoauszug vor – angezeigt wird ${monthName(m)}, der letzte eingelesene Monat. Nur Andre · ING-Girokonto`}
+  const vm=(D.konto_zuordnung&&!D.konto_zuordnung.error?D.konto_zuordnung.vorgemerkt||[]:[]).filter(v=>!v.erledigt);
+  if(vm.length){const g={};vm.forEach(v=>{(g[v.empfaenger]=g[v.empfaenger]||[]).push(v)});
+    $("#hintKonto").textContent+=` · ⏳ Erwartete Gutschrift${vm.length>1?"en":""} im nächsten Kontoauszug: `+Object.entries(g).map(([e,l])=>`${e} ${eur(l.reduce((a,v)=>a+v.betrag,0),2)}${l.length>1?` (${l.map(v=>eur(v.betrag,2)).join(" + ")})`:""}`).join("; ")}
   const ein=kSum(m,"Einnahme"),fix=-kSum(m,"Fixkosten"),lad=-kSum(m,"Laden"),aus=-kSum(m,"Ausgabe"),sw=-kSum(m,"Splitwise"),aus2=-kSum(m,"Ausgleich");
   const rest=ein-fix-lad-aus-sw-aus2;
   const gehalt=kRows().filter(x=>ym(x.datum)===m&&x.kategorie==="Gehalt").reduce((s,x)=>s+x.betrag,0);
@@ -1322,7 +1325,7 @@ document.querySelectorAll("nav button").forEach(b=>b.onclick=()=>{tab=b.dataset.
   document.querySelectorAll("main section").forEach(s=>s.classList.toggle("hidden",s.id!=="tab-"+tab));render()});
 matchMedia("(prefers-color-scheme: dark)").addEventListener("change",render);
 // Neue Version? Das iPhone (Home-Bildschirm) hält die Seite gern im Zwischenspeicher – beim Start und beim Zurückkehren prüfen.
-const APPV="2026-12-17a";
+const APPV="2026-12-18a";
 async function versionCheck(){if(location.protocol!=="https:")return;try{const t=await (await fetch(location.pathname+"?vc="+Date.now(),{cache:"no-store"})).text(),v=(t.match(/const APPV="([^"]+)"/)||[])[1];
   if(v&&v!==APPV){let n=0;try{n=+sessionStorage.getItem("finanzVc")||0;sessionStorage.setItem("finanzVc",n+1)}catch(e){}if(n<2)location.replace(location.pathname+"?v="+encodeURIComponent(v)+location.hash)}}catch(e){}}
 versionCheck();document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")versionCheck()});
